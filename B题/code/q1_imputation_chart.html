@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原始客流与插补估计</title>
+<style>
+  :root { color-scheme: light; --ink:#172421; --quiet:#495c56; --rule:#d8e1de; --paper:#f5f7f4; --raw:#173f37; --gap:#f5e2c6; }
+  * { box-sizing:border-box; }
+  body { margin:0; color:var(--ink); background:var(--paper); font:15px/1.6 'Microsoft YaHei UI','PingFang SC',system-ui,sans-serif; }
+  main { width:min(1260px,100%); margin:auto; padding:clamp(16px,4vw,48px); }
+  header { padding:0 0 22px; border-bottom:1px solid var(--rule); }
+  .eyebrow { color:#2e6257; font-size:13px; font-weight:700; letter-spacing:.1em; }
+  h1 { margin:4px 0 6px; font-size:clamp(28px,4vw,45px); font-weight:700; letter-spacing:-.04em; line-height:1.18; }
+  p { margin:0; }
+  header p, footer, #status { color:var(--quiet); }
+  .controls { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin:22px 0 16px; }
+  label, .legend { font-size:13px; }
+  label > span { display:block; margin-bottom:4px; }
+  select,input[type=date],button { font:inherit; border:1px solid #b8c9c3; border-radius:6px; color:var(--ink); background:white; min-height:37px; padding:5px 9px; }
+  select { max-width:100%; }
+  button { cursor:pointer; }
+  button:hover { background:#e6efea; }
+  .focus { background:#173f37; border-color:#173f37; color:white; }
+  .focus:hover { background:#255b50; }
+  .legend { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; padding:0; margin:0; border:0; }
+  .legend label, .legend > span { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+  .legend input { margin:0; accent-color:var(--raw); }
+  .legend label > span { margin:0; }
+  .swatch { width:20px; border-top:2px solid var(--raw); }
+  .estimate { border-color:var(--model); border-top-style:dashed; }
+  .shade { width:14px; height:10px; background:var(--gap); border:1px solid #d1a771; }
+  .shade.pre { background:#edf0f4; border-color:#c2cad6; }
+  .shade.zero { background:#e5eef9; border-color:#7495bc; }
+  #signal-legend { margin-top:12px; padding-top:10px; border-top:1px solid var(--rule); }
+  #signal-legend legend { color:var(--quiet); padding-right:8px; font-size:13px; }
+  #signal-legend svg { width:16px; height:16px; }
+  #signal-location { margin-top:8px; color:var(--quiet); font-size:13px; }
+  .tooltip { overflow-wrap:anywhere; }
+  .chosen { border-color:#192529; border-top-width:3px; }
+  .visual { position:relative; margin-top:14px; min-width:0; overflow:clip; background:white; border:1px solid var(--rule); border-radius:9px; }
+  svg { display:block; width:100%; height:clamp(300px,48vh,465px); }
+  svg text { fill:var(--quiet); font:11px system-ui,'Microsoft YaHei UI',sans-serif; }
+  .tooltip { position:absolute; z-index:1; width:max-content; max-width:calc(100% - 16px); pointer-events:none; border:1px solid var(--rule); border-radius:7px; background:#fffffff5; padding:9px 12px; line-height:1.55; box-shadow:0 6px 22px #173f3716; font-size:12px; }
+  .tooltip strong { display:block; margin-bottom:2px; }
+  #status { margin-top:11px; font-size:13px; }
+  footer { margin-top:20px; padding-top:13px; border-top:1px solid var(--rule); font-size:12px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">城市轨道交通 · 问题 1（1）</div>
+    <h1 id="page-heading">原始客流与插补估计</h1>
+    <p id="page-intro">24 城日客流，2019-01-01 至 2026-10-31。原始观测用实线，四种模型的估计只画在运营期缺失段内。</p>
+  </header>
+  <div class="controls">
+    <label><span>城市</span><select id="city"></select></label>
+    <label><span>定位缺口</span><select id="gap"></select></label>
+    <label id="signal-control" hidden><span>定位异常线索</span><select id="signal"></select></label>
+    <label><span>起始日期</span><input id="from" type="date"></label>
+    <label><span>结束日期</span><input id="to" type="date"></label>
+    <button type="button" class="focus" id="apply">应用日期</button>
+    <button type="button" id="all">全时段</button>
+  </div>
+  <fieldset class="legend" id="legend" aria-label="图例和模型显示选项">
+    <span><i class="swatch" aria-hidden="true"></i>原始客流</span>
+    <span><i class="shade" aria-hidden="true"></i>运营期缺失</span>
+    <span><i class="shade pre" aria-hidden="true"></i>未运营期</span>
+    <span class="audit-only" hidden><i class="shade zero" aria-hidden="true"></i>月表零值推导区间</span>
+    <span class="audit-only" hidden><i class="swatch chosen" aria-hidden="true"></i>清洗采用值</span>
+  </fieldset>
+  <fieldset class="legend audit-only" id="signal-legend" hidden><legend>显示异常线索</legend></fieldset>
+  <p id="signal-location" aria-live="polite" hidden></p>
+  <div class="visual" id="visual">
+    <svg id="chart" role="img" aria-label="同一时间轴上的原始客流与四种模型估计图"></svg>
+    <div class="tooltip" id="tooltip" hidden></div>
+  </div>
+  <p id="status" aria-live="polite"></p>
+  <footer id="source-note">原始客流取自附件 1，始运营月份取自附件 3。原始零值照常显示。插补曲线是历史缺口估计，无真实值可直接验证。首尾缺口的 M0 只使用最近观测持平作参照。</footer>
+  <noscript>请在支持 JavaScript 的浏览器中打开这张交互图。</noscript>
+</main>
+<script id="dataset" type="application/json"><!--Q1_DATA--></script>
+<script>
+'use strict';
+const data = JSON.parse(document.getElementById('dataset').textContent);
+const {dates, cities, models} = data;
+const dateIndex = new Map(dates.map((date, index) => [date, index]));
+const byId = id => document.getElementById(id);
+const chart = byId('chart');
+const visual = byId('visual');
+const tip = byId('tooltip');
+const styles = {
+  M0: ['#4357a0', '8 5'], M1: ['#956000', '2 5'],
+  M2: ['#087283', '11 4 2 4'], M3: ['#b13859', '5 4'],
+};
+const enabled = new Set(Object.keys(models));
+const signalTypes = new Map([
+  ['统计异常待核', {color:'#a33b55',shape:'circle',note:'当日客流偏离同城、同星期的局部基线。'}],
+  ['客流水平位移待核', {color:'#774390',shape:'diamond',note:'前后 28 天的客流水平出现持续变化，日期为候选断点。'}],
+  ['客流下降伴极端天气线索', {color:'#126ca0',shape:'down',note:'客流下降时出现强降水、暴雨雪或极端气温记录。'}],
+  ['持续里程或站点增加', {color:'#266648',shape:'square',note:'里程或站点增加并延续，记录日期有待与开通日期核对。'}],
+  ['客流上升伴线网指标增加', {color:'#a35c08',shape:'up',note:'客流上升与附近日期的里程或站点增加同期出现。'}],
+  ['有里程的零值待核', {color:'#9e2638',shape:'cross',note:'运营里程为正而客流实测为零，原值保留，插补训练排除。'}],
+  ['客流变化伴疫情防控事件', {color:'#6b2f8f',shape:'down',note:'统计线索与有公开来源的疫情防控事件同期，事件与链接见“说明”。'}],
+  ['客流变化伴极端天气事件', {color:'#1f5f8b',shape:'down',note:'统计线索与有公开来源的极端天气停运事件同期。'}],
+  ['客流变化伴法定节假日', {color:'#b06a10',shape:'circle',note:'统计线索落在国务院办公厅公布的法定假期及其前后一天。'}],
+  ['客流变化伴调休上班', {color:'#8a6d1c',shape:'square',note:'统计线索落在国务院办公厅公布的调休上班日。'}],
+  ['客流变化伴春运', {color:'#a0522d',shape:'circle',note:'统计线索落在春运期间（春节前 15 天至后 25 天）。'}],
+]);
+function signalCaption(day,name) {
+  if(!data.eves?.includes(dates[day])) return name;
+  if(name==='统计异常待核') return '除夕 · 客流偏离平日基线';
+  return '除夕 · '+name;
+}
+function signalStyle(name) {
+  return signalTypes.get(name) || {color:'#505a56',shape:'circle',note:'该日存在待核记录。'};
+}
+function signalMarker(day, cx, cy, name, size=3.8) {
+  const {color,shape}=signalStyle(name);
+  const attrs={transform:`translate(${cx} ${cy})`,fill:color,stroke:'#fff','stroke-width':0.75,
+    'data-signal':name,'data-day':day};
+  if(shape==='circle') return node('circle',{...attrs,r:size});
+  if(shape==='square') return node('rect',{...attrs,x:-size,y:-size,width:2*size,height:2*size});
+  const paths={
+    diamond:'M0 -1.2 L1.2 0 0 1.2 -1.2 0Z', up:'M0 -1.3 L1.2 1 -1.2 1Z',
+    down:'M0 1.3 L1.2 -1 -1.2 -1Z',cross:'M-.95 -.45H-.45V-.95H.45V-.45H.95V.45H.45V.95H-.45V.45H-.95Z',
+  };
+  return node('path',{...attrs,transform:attrs.transform+` scale(${size})`,d:paths[shape],'vector-effect':'non-scaling-stroke'});
+}
+const visibleSignals = new Set(signalTypes.keys());
+const signalCountLabels = new Map();
+const formatter = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 2});
+const weekday = new Intl.DateTimeFormat('zh-CN', {weekday:'long', timeZone:'UTC'});
+let city = cities['武汉'] ? '武汉' : Object.keys(cities)[0];
+let from = 0;
+let to = dates.length - 1;
+let geometry;
+
+function node(name, attributes = {}, content = '') {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  if (content) element.textContent = content;
+  return element;
+}
+
+function setRange(start, end) {
+  from = Math.max(0, start);
+  to = Math.min(dates.length - 1, end);
+  byId('from').value = dates[from];
+  byId('to').value = dates[to];
+  render();
+}
+
+function focusGap(index) {
+  const gap = cities[city].gaps[index];
+  if (!gap) return setRange(0, dates.length - 1);
+  const margin = Math.max(12, Math.ceil((gap.stop - gap.start) * .4));
+  setRange(gap.start - margin, gap.stop - 1 + margin);
+}
+
+function refreshSignalChoices() {
+  const select=byId('signal'), previous=select.value;
+  const counts=new Map(), choices=[];
+  for(const [day,flag] of Object.entries(cities[city].flags)){
+    if(!flag[0]) continue;
+    counts.set(flag[0],(counts.get(flag[0])||0)+1);
+    if(visibleSignals.has(flag[0])) choices.push([day,flag[0]]);
+  }
+  for(const [name,label] of signalCountLabels) label.textContent=`${name}（${counts.get(name)||0}）`;
+  select.replaceChildren(new Option(choices.length?'选择候选日期':'无符合筛选的线索',''));
+  for(const [day,name] of choices) select.add(new Option(`${dates[day]} · ${signalCaption(day,name)}`,day));
+  select.disabled=!choices.length;
+  select.value=choices.some(([day])=>day===previous)?previous:'';
+}
+
+function setCity(name) {
+  city = name;
+  const select = byId('gap');
+  const gaps = cities[city].gaps;
+  select.replaceChildren(new Option(gaps.length ? '全部时段' : '无运营期缺口', ''));
+  gaps.forEach((gap, index) => select.add(new Option(
+    `${dates[gap.start]} 至 ${dates[gap.stop - 1]} · ${gap.stop - gap.start} 天${gap.side==='开通月待核' ? ' · 开通月待核' : ''}`, index,
+  )));
+  select.disabled = !gaps.length;
+  select.value = gaps.length ? '0' : '';
+  if (data.audit) {
+    byId('signal').value='';
+    refreshSignalChoices();
+  }
+  focusGap(select.value === '' ? -1 : Number(select.value));
+}
+
+function render() {
+  tip.hidden = true;
+  const current = cities[city];
+  const width = chart.clientWidth;
+  const height = chart.clientHeight;
+  if (width < 50 || height < 50) return;
+  chart.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  const left = 54, right = width - 15, upper = 27, bottom = height - 36;
+  const count = to - from + 1;
+  const dayWidth = (right - left) / count;
+  const x = day => left + (day - from + .5) * dayWidth;
+  const gapSpans = current.gaps.filter(gap => gap.stop > from && gap.start <= to);
+  const values = current.raw.slice(from, to + 1).filter(value => value !== null);
+  if (current.final) values.push(...current.final.slice(from,to+1).filter(value => value !== null));
+  for (const gap of gapSpans) {
+    for (const [id, series] of Object.entries(gap.estimates)) {
+      if (enabled.has(id)) values.push(...series.slice(Math.max(0, from-gap.start), to-gap.start+1));
+    }
+  }
+  const min = Math.min(0, ...values);
+  const dataMax = Math.max(1, ...values);
+  const interval = (dataMax - min) / 5;
+  const magnitude = 10 ** Math.floor(Math.log10(interval));
+  const step = [1, 2, 2.5, 5, 10].find(n => n * magnitude >= interval) * magnitude;
+  const minTick = Math.floor(min / step) * step;
+  const maxTick = Math.ceil(dataMax / step) * step;
+  const y = value => bottom - (value - minTick) / (maxTick - minTick) * (bottom - upper);
+  const stage = document.createDocumentFragment();
+  const add = (name, attrs, label) => stage.append(node(name, attrs, label));
+  const mark = (start, stop, fill, kind) => {
+    const begin = Math.max(from, start);
+    const finish = Math.min(to + 1, stop);
+    if (finish <= begin) return;
+    add('rect', {x:x(begin) - dayWidth/2, y:upper, width:Math.max(1, (finish-begin)*dayWidth),
+      height:bottom-upper, fill, 'data-band':kind});
+  };
+  mark(from, current.first, '#edf0f4', 'pre-service');
+  for (const gap of gapSpans) {
+    const structural = gap.side === '月度为零推导';
+    const opening = gap.side === '开通月待核';
+    mark(gap.start, gap.stop, structural ? '#e5eef9' : opening ? '#edf0f4' : '#f5e2c6',
+      structural ? 'monthly-zero' : opening ? 'opening-unknown' : 'missing');
+  }
+
+  add('text', {x:left, y:17}, '客运量（万人次）');
+  for (let tick = minTick; tick <= maxTick + step/100; tick += step) {
+    const at = y(tick);
+    add('line', {x1:left, x2:right, y1:at, y2:at, stroke:Math.abs(tick)<1e-9 ? '#8fa39a' : '#e0e7e4'});
+    add('text', {x:left-7, y:at+4, 'text-anchor':'end'}, formatter.format(Math.abs(tick)<1e-9 ? 0 : tick));
+  }
+  const ticks = Math.min(count, Math.max(2, Math.floor((right-left)/94)));
+  for (let i = 0; i < ticks; i++) {
+    const day = ticks === 1 ? from : Math.round(from + i*(to-from)/(ticks-1));
+    const anchor = ticks===1 ? 'middle' : i===0 ? 'start' : i===ticks-1 ? 'end' : 'middle';
+    add('text', {x:x(day), y:bottom+20, 'text-anchor':anchor}, dates[day]);
+  }
+  function drawSeries(series, seriesStart, id, color, dash) {
+    const start = Math.max(from, seriesStart), stop = Math.min(to+1, seriesStart+series.length);
+    let path = '';
+    let last = null;
+    for (let day = start; day < stop; day++) {
+      const value = series[day-seriesStart];
+      if (value === null) { last = null; continue; }
+      const px = x(day), py = y(value);
+      path += `${last === null ? 'M' : 'L'}${px.toFixed(2)} ${py.toFixed(2)} `;
+      const isolated = last === null && (day+1 >= stop || series[day+1-seriesStart] === null);
+      if (isolated || (id === 'raw' && dayWidth >= 5)) {
+        add('circle', {cx:px, cy:py, r:isolated ? 2.8 : 1.8, fill:color, 'data-series':id});
+      }
+      last = value;
+    }
+    if (path) add('path', {d:path, fill:'none', stroke:color, 'stroke-width':id==='raw' ? 1.8 : id==='final' ? 3.3 : 2.3,
+      'stroke-dasharray':dash, 'stroke-linecap':'round', 'stroke-linejoin':'round', 'data-series':id});
+  }
+  drawSeries(current.raw, 0, 'raw', '#173f37', 'none');
+  if (current.final) drawSeries(current.final, 0, 'final', '#192529', 'none');
+  for (const gap of gapSpans) {
+    for (const [id, series] of Object.entries(gap.estimates)) {
+      if (enabled.has(id)) drawSeries(series, gap.start, id, ...styles[id]);
+    }
+  }
+  if (current.flags) {
+    let total=0, shown=0;
+    for (const [index, flag] of Object.entries(current.flags)) {
+      const day = Number(index), value = current.raw[day];
+      if (!flag[0] || day < from || day > to || value === null) continue;
+      total++;
+      if(!visibleSignals.has(flag[0])) continue;
+      shown++;
+      const picked = index===byId('signal').value;
+      if(picked) add('circle',{cx:x(day),cy:y(value),r:8,fill:'none',stroke:'#202822','stroke-width':1.4});
+      stage.append(signalMarker(day,x(day),y(value),flag[0],dayWidth<1.5?2.8:4.1));
+    }
+    const place=byId('signal-location');
+    place.hidden=false;
+    place.textContent=`当前区间显示 ${shown} / ${total} 个已标记日。图例括号为该城市全期天数。`;
+    const picked=byId('signal').value;
+    if(picked!=='' && Number(picked)>=from && Number(picked)<=to){
+      const name=current.flags[picked][0];
+      place.textContent+=` 当前定位：${dates[picked]}，${signalCaption(picked,name)}，实测 ${formatter.format(current.raw[picked])} 万人次。${signalStyle(name).note}`;
+    }
+  }
+  const cross = node('line', {y1:upper, y2:bottom, stroke:'#687c75', 'stroke-dasharray':'3 3', visibility:'hidden'});
+  stage.append(cross);
+  chart.replaceChildren(stage);
+  geometry = {left, right, upper, bottom, dayWidth, cross, width};
+
+  const visibleMissing = gapSpans.filter(gap=>gap.side!=='开通月待核')
+    .reduce((sum,gap) => sum + Math.min(to+1,gap.stop)-Math.max(from,gap.start), 0);
+  const observed = current.raw.slice(from,to+1).filter(value => value !== null).length;
+  const unavailable = gapSpans.some(gap => !['月度为零推导','开通月待核'].includes(gap.side) && Object.keys(gap.estimates).length === 0)
+    ? ' · 部分缺口缺少可用拟合样本' : '';
+  const openingNote = gapSpans.some(gap=>gap.side==='开通月待核') ? ' · 含开通月待核区间' : '';
+  byId('status').textContent = `${city} · ${dates[from]} 至 ${dates[to]} · ${observed} 天有原始观测 · ${visibleMissing} 天运营期缺失${openingNote}${unavailable}`;
+}
+
+function hideHover() {
+  tip.hidden = true;
+  if (geometry) geometry.cross.setAttribute('visibility','hidden');
+}
+
+chart.addEventListener('pointermove', event => {
+  if (!geometry) return;
+  const box = chart.getBoundingClientRect();
+  const px = event.clientX - box.left, py = event.clientY - box.top;
+  const {left, right, upper, bottom, dayWidth, cross, width} = geometry;
+  if (px < left || px > right || py < upper || py > bottom) return hideHover();
+  const day = Math.min(to, from + Math.floor((px-left) / dayWidth));
+  const line = left + (day-from+.5)*dayWidth;
+  cross.setAttribute('x1',line);
+  cross.setAttribute('x2',line);
+  cross.setAttribute('visibility','visible');
+  const current = cities[city];
+  const dayLabel = document.createElement('strong');
+  dayLabel.textContent = `${dates[day]} ${weekday.format(new Date(dates[day]+'T00:00:00Z'))}`;
+  tip.replaceChildren(dayLabel);
+  const item = (name, value) => {
+    const row = document.createElement('div');
+    row.textContent = `${name}　${value}`;
+    tip.append(row);
+  };
+  const raw = current.raw[day];
+  if (raw !== null) {
+    item('原始客流', `${formatter.format(raw)} 万人次`);
+    if (!data.audit && current.questionable.includes(day)) item('标记', '原值待核');
+  } else {
+    item('原始客流', day < current.first ? '未运营' : '缺失');
+  }
+  if (data.audit) {
+    const flags = current.flags[day];
+    if (flags?.[0]) {
+      item('异常线索', signalCaption(day,flags[0]));
+      item('判读', data.eves?.includes(dates[day]) ? '日历已确认除夕。客流相对平日的偏离可能包含节日及同期事件的共同影响。' : signalStyle(flags[0]).note);
+    }
+    if (current.final[day] !== null) item('清洗采用值', `${formatter.format(current.final[day])} 万人次 · ${flags?.[1] ?? ''}`);
+    if (flags?.[2]) item('说明', flags[2]);
+    if (current.km[day] !== null) item('原始里程', `${formatter.format(current.km[day])} 公里`);
+    if (current.stations[day] !== null) item('原始站点', `${formatter.format(current.stations[day])} 站`);
+  }
+  const gap = current.gaps.find(span => span.start <= day && day < span.stop);
+  if (gap) {
+    for (const [id, series] of Object.entries(gap.estimates)) {
+      if (enabled.has(id)) item(`${id} 估计`, `${formatter.format(series[day-gap.start])} 万人次`);
+    }
+  }
+  tip.hidden = false;
+  tip.style.left = `${Math.max(8, Math.min(px + 14, width - tip.offsetWidth - 8))}px`;
+  tip.style.top = `${Math.max(6, Math.min(py + 12, chart.clientHeight - tip.offsetHeight - 6))}px`;
+});
+chart.addEventListener('pointerleave', hideHover);
+
+for (const [id, name] of Object.entries(models)) {
+  const label = document.createElement('label');
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.checked = true;
+  checkbox.value = id;
+  checkbox.addEventListener('change', () => {
+    if (checkbox.checked) enabled.add(id);
+    else enabled.delete(id);
+    render();
+  });
+  const swatch = document.createElement('i');
+  swatch.className = 'swatch estimate';
+  swatch.style.setProperty('--model',styles[id][0]);
+  swatch.setAttribute('aria-hidden','true');
+  label.append(checkbox, swatch, `${id} ${name}${data.audit && id!=='M0' ? '（校准）' : ''}`);
+  byId('legend').append(label);
+}
+for (const name of Object.keys(cities)) byId('city').add(new Option(name, name));
+for (const id of ['from','to']) { byId(id).min = dates[0]; byId(id).max = dates.at(-1); }
+byId('city').value = city;
+byId('city').addEventListener('change', event => setCity(event.target.value));
+if (data.audit) {
+  document.title = '客流异常诊断与插补对照';
+  byId('page-heading').textContent = '客流异常诊断与插补对照';
+  byId('page-intro').textContent = '原始观测、异常线索和边界校准后的插补放在同一时间轴。异常线索仅用于复核，原始非负客流保留。';
+  byId('source-note').textContent = '数据仅来自附件 1–3。附件 3 只记录始运营月份；开通月首条观测之前留空。蓝色区间表示附件 2 当月客流为零且日表整月空白，仅按月表推导为零。';
+  byId('signal-control').hidden = false;
+  for(const name of new Set(Object.values(cities).flatMap(c=>Object.values(c.flags).map(v=>v[0]).filter(Boolean)))){
+    if(!signalTypes.has(name)){signalTypes.set(name,signalStyle(name));visibleSignals.add(name);}
+  }
+  for(const [name] of signalTypes){
+    const label=document.createElement('label'), cb=document.createElement('input');
+    cb.type='checkbox'; cb.checked=true; cb.value=name;
+    const icon=node('svg',{viewBox:'0 0 16 16','aria-hidden':true});
+    icon.append(signalMarker('',8,8,name,4.4));
+    const caption=document.createElement('span');signalCountLabels.set(name,caption);
+    label.append(cb,icon,caption);byId('signal-legend').append(label);
+    cb.onchange=()=>{if(cb.checked)visibleSignals.add(name);else visibleSignals.delete(name);refreshSignalChoices();render()};
+  }
+  for (const item of document.querySelectorAll('.audit-only')) item.hidden = false;
+  byId('signal').addEventListener('change', event => {
+    if (event.target.value === '') return;
+    const day = Number(event.target.value);
+    byId('gap').value='';
+    setRange(day-21,day+21);
+  });
+}
+byId('gap').addEventListener('change', event => {byId('signal').value='';focusGap(event.target.value === '' ? -1 : Number(event.target.value));});
+byId('all').addEventListener('click', () => { byId('gap').value=''; byId('signal').value=''; setRange(0,dates.length-1); });
+byId('apply').addEventListener('click', () => {
+  const start = dateIndex.get(byId('from').value), end = dateIndex.get(byId('to').value);
+  if (start === undefined || end === undefined || start > end) {
+    byId('status').textContent = '请在数据日期范围内选取有效区间，结束日期应不早于起始日期。';
+    return;
+  }
+  byId('gap').value = '';
+  byId('signal').value = '';
+  setRange(start,end);
+});
+setCity(city);
+new ResizeObserver(render).observe(visual);
+</script>
+</body>
+</html>

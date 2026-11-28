@@ -1,0 +1,69 @@
+<style>
+#maskAnomalyControls{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:8px 0;color:#374b45}
+#maskAnomalyControls small{font-size:12px}
+</style>
+<script>
+(() => {
+  const colors = {
+    '统计异常待核':'#955417','客流水平位移待核':'#913f7d',
+    '客流下降伴极端天气线索':'#27668b','持续里程或站点增加':'#297155',
+    '客流上升伴线网指标增加':'#497328','有里程的零值待核':'#b23d33',
+    '客流变化伴疫情防控事件':'#6b2f8f','客流变化伴极端天气事件':'#1f5f8b',
+    '客流变化伴法定节假日':'#b06a10','客流变化伴调休上班':'#8a6d1c','客流变化伴春运':'#a0522d',
+    '负值错误':'#a1332b'
+  };
+  const ns='http://www.w3.org/2000/svg';
+  let checkbox, select, count, last;
+
+  function details(city, day) {
+    return data.cities[city]?.flags?.[day]?.[0] || '';
+  }
+  function matches(kind) {
+    return kind && checkbox?.checked && (!select.value || select.value===kind);
+  }
+  window.maskAnomalyNote = (city, day) => {
+    const kind=details(city,day);
+    return matches(kind)?'异常线索：'+signalCaption(day,kind):'';
+  };
+  function show() {
+    const {s,lo,hi,obs,x,y,svg}=last;
+    svg.querySelector('[data-anomaly-layer]')?.remove();
+    const layer=document.createElementNS(ns,'g');
+    layer.setAttribute('data-anomaly-layer','');
+    let shown=0;
+    for(let i=lo;i<=hi;i++){
+      const kind=details(s.city,i);
+      if(!matches(kind) || !Number.isFinite(obs[i]))continue;
+      const cx=x(i),cy=y(obs[i]),r=5;
+      const mark=document.createElementNS(ns,'polygon');
+      mark.setAttribute('points',[[cx,cy-r],[cx+r,cy],[cx,cy+r],[cx-r,cy]].map(p=>p.join(',')).join(' '));
+      mark.setAttribute('fill','none');
+      mark.setAttribute('stroke',colors[kind]||'#955417');
+      mark.setAttribute('stroke-width','1.8');
+      const title=document.createElementNS(ns,'title');
+      title.textContent=data.dates[i]+' · '+signalCaption(i,kind);
+      mark.append(title);layer.append(mark);shown++;
+    }
+    svg.append(layer);
+    count.textContent=checkbox.checked?'当前视窗 '+shown+' 个标记':'';
+  }
+  function addControls(svg){
+    const controls=document.createElement('div');
+    controls.id='maskAnomalyControls';
+    checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=true;
+    const label=document.createElement('label');label.append(checkbox,' 显示异常线索（◇）');
+    select=document.createElement('select');select.setAttribute('aria-label','异常线索类别');
+    select.add(new Option('全部异常类别',''));Object.keys(colors).forEach(k=>select.add(new Option(k,k)));
+    count=document.createElement('small');
+    const note=document.createElement('small');note.textContent='依据实测资料事后标记，仅供回看。';
+    controls.append(label,select,count,note);svg.before(controls);
+    checkbox.onchange=()=>{select.disabled=!checkbox.checked;if(svg.childElementCount)show()};
+    select.onchange=()=>{if(svg.childElementCount)show()};
+  }
+  window.drawMaskAnomalies = ctx => {
+    last=ctx;
+    if(!checkbox)addControls(ctx.svg);
+    show();
+  };
+})();
+</script>

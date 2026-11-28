@@ -1,0 +1,189 @@
+<style>
+#experiment svg{display:block;width:100%;height:auto}#experiment table{border-collapse:collapse;width:100%}
+#experiment th,#experiment td{text-align:right;padding:6px;border-bottom:1px solid #dae3df}
+#experiment th:first-child,#experiment td:first-child{text-align:left}
+#experiment label{display:inline-block;margin:5px}#experiment select{max-width:100%}
+#experiment output{display:block;min-height:3em}#experiment [type=checkbox]{width:auto}
+#maskCustom{border:1px solid #c3d3c9;padding:8px 12px;border-radius:6px;margin:12px 0}
+#maskDays{width:5.5em;padding:6px;font:inherit}#maskMessage{margin:6px 0;color:#30584b}
+#experiment [hidden]{display:none!important}
+</style>
+<script>
+(() => {
+  const main = document.querySelector('main');
+  const experiment = document.createElement('section');
+  experiment.id = 'experiment';
+  experiment.innerHTML = `<h1>人工遮蔽实验</h1><p>从有实测客流的日期中遮住一段，模型仅使用允许的观测进行估计。阴影标出遮蔽日期，灰色背景线展示其前后两周。首端和尾端实验仅使用有观测的一侧训练。</p>
+  <label>实验方式 <select id="maskMode"><option>已有遮蔽样本</option><option>自定义遮蔽区间</option></select></label>
+  <div id="maskFilters"></div><label id="caseLabel">遮蔽样本 <select id="maskCase"></select></label>
+  <form id="maskCustom" hidden><label>实验城市 <select id="maskCity"></select></label>
+  <label>遮蔽起始日 <input id="maskStart" type="date" required></label>
+  <label>遮蔽长度（天） <input id="maskDays" type="number" min="1" max="90" step="1" required></label>
+  <label>可用观测 <select id="maskSide"><option value="内部">前后两侧</option><option value="首端">仅右侧</option><option value="尾端">仅左侧</option></select></label>
+  <button type="submit">重新拟合</button><small>可选 1 至 90 天，区间内每天都需要有效实测客流。</small></form>
+  <p id="maskMessage" aria-live="polite"></p><div id="comparisonFilters"></div>
+  <div id="maskLegend">黑色实线与圆点为真实值　</div><svg id="maskPlot" role="img" aria-label="逐日真实与预测客流" viewBox="0 0 800 340"></svg>
+  <output id="maskDetail"></output><table><thead><tr><th>模型</th><th>区间 MAE</th><th>首日偏差</th><th>末日偏差</th></tr></thead><tbody></tbody></table>
+  <p>单位为万人次。偏差为预测减真实，正数表示高估。排序使用该类推荐模型校准后的区间 MAE 除以训练期客流中位数，便于跨城市比较。</p>`;
+  const nav = document.createElement('nav');
+  const real = document.createElement('button'), mask = document.createElement('button');
+  real.textContent='真实缺口'; mask.textContent='遮蔽实验';
+  nav.append(real,mask); main.prepend(nav); main.append(experiment);
+  const original = [...main.children].filter(e=>e!==nav && e!==experiment);
+  function mode(show) {
+    original.forEach(e=>e.style.display=show?'none':'');
+    experiment.hidden=!show;
+    real.disabled=!show; mask.disabled=show;
+    if(!show) render();
+  }
+  real.onclick=()=>mode(false); mask.onclick=()=>mode(true);
+  function filter(label, options, container='maskFilters') {
+    const wrap=document.createElement('label'), sel=document.createElement('select');
+    wrap.append(label+' ',sel); byId(container).append(wrap);
+    options.forEach(v=>sel.add(new Option(v,v))); return sel;
+  }
+  const citySel=filter('城市',['全部城市',...Object.keys(cities)]);
+  const band=n=>n<=3?'1–3':n<=14?'4–14':n<=30?'15–30':n<=60?'31–60':'61–90';
+  const length=filter('天数',['全部长度','1–3','4–14','15–30','31–60','61–90']);
+  const side=filter('位置',['全部位置','内部','首端','尾端']);
+  const order=filter('排序',['误差从小到大','误差从大到小']);
+  const version=filter('预测版本',['边界校准后','边界校准前'],'comparisonFilters');
+  const spring=filter('春节特征',['春节修正后','春节修正前'],'comparisonFilters');
+  const picker=byId('maskCase'), checks={}, svg=byId('maskPlot');
+  const keys=Object.keys(models);
+  const modePicker=byId('maskMode'), customForm=byId('maskCustom'), msg=byId('maskMessage');
+  const customCity=byId('maskCity'), customStart=byId('maskStart'), customDays=byId('maskDays'), customSide=byId('maskSide');
+  Object.keys(cities).forEach(k=>customCity.add(new Option(k,k)));
+  customStart.min=dates[0];customStart.max=dates.at(-1);
+  let customSample=null, worker=null, queryID=0;
+  function activeSample(){return modePicker.selectedIndex===1?customSample:data.samples[picker.value]}
+  function clearWorker(){if(worker){worker.terminate();worker=null}}
+  function runCustom(){
+    if(!customForm.reportValidity())return;
+    clearWorker();
+    customSample=null;draw();
+    const start=dateIndex.get(customStart.value), daysCount=Number(customDays.value);
+    const rawCity=cities[customCity.value];
+    msg.textContent='正在本地重新拟合四种模型…';
+    const id=++queryID;
+    try {
+      const src=byId('maskWorkerSource').textContent;
+      const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+      try {worker=new Worker(url)} finally {URL.revokeObjectURL(url)}
+      worker.onerror=()=>{msg.textContent='浏览器未能运行离线计算，请重新打开页面再试。';clearWorker()};
+      worker.onmessage=({data:answer})=>{
+        if(answer.id!==queryID)return;
+        clearWorker();
+        if(answer.error){msg.textContent=answer.error;return}
+        customSample=answer.sample;
+        msg.textContent=customSample.city+' · '+dates[start]+' 至 '+dates[start+daysCount-1]+' · '+daysCount+' 天，已按此区间重新拟合。';
+        select();
+      };
+      worker.postMessage({calendar:{...data.maskCalendar,dates}});
+      worker.postMessage({id,request:{city:customCity.value,start,days:daysCount,side:customSide.value,
+                         raw:rawCity.raw,first:rawCity.first,questionable:rawCity.questionable}});
+    }catch(error){clearWorker();msg.textContent='离线计算无法启动：'+error.message}
+  }
+  customForm.onsubmit=e=>{e.preventDefault();runCustom()};
+  customForm.onchange=()=>{if(customForm.checkValidity())runCustom();else{clearWorker();customSample=null;draw();msg.textContent='请输入有效日期和 1 至 90 的整数天数。'}};
+  modePicker.onchange=()=>{
+    const custom=modePicker.selectedIndex===1;
+    byId('maskFilters').hidden=custom;byId('caseLabel').hidden=custom;customForm.hidden=!custom;
+    clearWorker();queryID++;
+    if(custom){
+      const initial=data.samples[picker.value]??data.samples[0];
+      customCity.value=initial.city;customStart.value=dates[initial.start];customDays.value=initial.days;customSide.value=initial.side;
+      runCustom();
+    }else{msg.textContent='';select()}
+  };
+  keys.forEach(k=>{
+    const label=document.createElement('label'), box=document.createElement('input');
+    box.type='checkbox'; checks[k]=box; label.style.color=styles[k][0];
+    label.append(box,k); byId('maskLegend').append(label); box.onchange=draw;
+  });
+  function series(s,k,corrected) {
+    const v=s.predictions[k][corrected && k!=='M0'?1:0];
+    return k==='M0'||spring.selectedIndex?v:v.map((value,i)=>value*s.spring[i]);
+  }
+  function truth(s){return cities[s.city].raw.slice(s.start,s.start+s.days)}
+  function errors(s,k,corrected){
+    const t=truth(s);return series(s,k,corrected).map((v,i)=>v-t[i]);
+  }
+  function mae(e){return e.reduce((sum,v)=>sum+Math.abs(v),0)/e.length}
+  function populate(median=false){
+    const ranked=data.samples.map((s,i)=>({s,i,error:mae(errors(s,data.preferred[s.group],true))/s.scale}));
+    const rows=ranked.filter(({s})=>(citySel.selectedIndex===0||s.city===citySel.value)
+      &&(length.selectedIndex===0||band(s.days)===length.value)
+      &&(side.selectedIndex===0||side.value===s.side)).sort((a,b)=>order.selectedIndex?b.error-a.error:a.error-b.error);
+    picker.replaceChildren(...rows.map(({s,i,error})=>new Option(
+      s.city+' · '+dates[s.start]+' · '+s.days+'天 · '+s.side+' · '+(100*error).toFixed(1)+'%',i)));
+    if(rows.length) picker.selectedIndex=median?Math.floor(rows.length/2):0;
+    select();
+  }
+  function select(){
+    const s=activeSample();
+    keys.forEach(k=>checks[k].checked=!!s&&(k==='M0'||k===data.preferred[s.group]));draw();
+  }
+  function draw(){
+    const s=activeSample(), detail=byId('maskDetail'), body=experiment.querySelector('tbody');
+    svg.replaceChildren();body.replaceChildren();svg.onpointermove=null;
+    if(!s){detail.textContent=modePicker.selectedIndex?'':'此筛选条件下没有样本。';const count=byId('maskAnomalyControls')?.querySelector('small');if(count)count.textContent='';return}
+    const corrected=!version.selectedIndex, obs=cities[s.city].raw, end=s.start+s.days-1;
+    const lo=Math.max(0,s.start-14), hi=Math.min(obs.length-1,end+14);
+    const visible=keys.filter(k=>checks[k].checked);
+    const peak=Math.max(1,...obs.slice(lo,hi+1).filter(Number.isFinite),...visible.flatMap(k=>series(s,k,corrected)))*1.06;
+    const dx=710/(hi-lo+1), x=i=>65+(i-lo+.5)*dx,y=v=>292-260*v/peak;
+    const add=(tag,attrs,str)=>svg.append(node(tag,attrs,str));
+    add('rect',{x:x(s.start)-dx/2,y:32,width:dx*s.days,height:260,fill:'#e7eff9'});
+    for(let i=0;i<=4;i++){
+      const v=i*peak/4; add('line',{x1:65,x2:775,y1:y(v),y2:y(v),stroke:'#d9dfde'});
+      add('text',{x:58,y:y(v)+4,'text-anchor':'end'},formatter.format(v));
+    }
+    add('text',{x:8,y:18},'万人次');
+    for(const date of data.eves){
+      const i=dateIndex.get(date);
+      if(i>=lo&&i<=hi){
+        add('line',{x1:x(i),x2:x(i),y1:32,y2:292,stroke:'#95441f','stroke-dasharray':'3 4'});
+        add('text',{x:x(i),y:25,'text-anchor':'middle'},'除夕');
+      }
+    }
+    [lo,Math.floor((lo+hi)/2),hi].forEach(i=>add('text',{x:x(i),y:321,'text-anchor':'middle'},dates[i]));
+    function line(values,start,color,dash,dots){
+      let path='',move=true;
+      values.forEach((v,i)=>{
+        if(v===null){move=true;return}
+        path+=(move?'M':'L')+x(start+i)+' '+y(v)+' ';move=false;
+        if(dots||values.length===1)add('circle',{cx:x(start+i),cy:y(v),r:2.6,fill:color});
+      });
+      add('path',{d:path,stroke:color,'stroke-width':2,fill:'none','stroke-dasharray':dash});
+    }
+    line(obs.slice(lo,hi+1),lo,'#889891','',false);
+    line(truth(s),s.start,'#202827','',true);
+    visible.forEach(k=>line(series(s,k,corrected),s.start,styles[k][0],styles[k][1],false));
+    window.drawMaskAnomalies({s,lo,hi,obs,x,y,svg});
+    const signed=v=>(v>0?'+':'')+formatter.format(v);
+    keys.forEach(k=>{
+      const e=errors(s,k,corrected),r=body.insertRow();
+      [k+(k===data.preferred[s.group]?'（推荐）':''),formatter.format(mae(e)),signed(e[0]),signed(e.at(-1))].forEach(v=>r.insertCell().textContent=v);
+    });
+    function inspect(i){
+      const j=i-s.start;
+      const parts=[dates[i],'真实 '+(obs[i]===null?'缺测':formatter.format(obs[i]))];
+      const note=window.maskAnomalyNote(s.city,i);if(note)parts.push(note);
+      if(j>=0&&j<s.days) visible.forEach(k=>{
+        const v=series(s,k,corrected)[j];parts.push(k+' '+formatter.format(v)+'（偏差 '+signed(v-obs[i])+'）');
+      });
+      detail.textContent=parts.join('　');
+    }
+    inspect(s.start);
+    svg.onpointermove=event=>{
+      const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+      inspect(Math.min(hi,Math.max(lo,lo+Math.floor((point.x-65)/dx))));
+    };
+  }
+  [citySel,length,side,order].forEach(el=>el.onchange=()=>populate());
+  version.onchange=draw;picker.onchange=select;
+  spring.onchange=()=>{if(modePicker.selectedIndex){draw();return}const old=picker.value;populate();picker.value=old;select()};
+  side.value='内部';length.value='61–90';populate(true);mode(true);
+})();
+</script>

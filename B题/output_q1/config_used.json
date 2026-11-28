@@ -1,0 +1,22 @@
+{
+  "params": {
+    "mad_k": 3.5,
+    "mad_k_correct": 6.0,
+    "shift_rel": 0.15,
+    "shift_win": 30,
+    "short_gap_max": 3,
+    "monthly_bias_tol": 0.05,
+    "km_jump_abs": 1.0,
+    "st_jump_abs": 3,
+    "heavy_rain_mm": 25.0,
+    "hot_temp": 35.0,
+    "cold_temp": -10.0
+  },
+  "has_stl": false,
+  "diag": false,
+  "date_range": [
+    "2019-01-01",
+    "2026-10-31"
+  ],
+  "n_cities": 24
+}

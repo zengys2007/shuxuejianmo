@@ -1,0 +1,16 @@
+{
+  "backtest_start": "2026-10-01",
+  "backtest_end": "2026-10-31",
+  "primary_metric": "nmae",
+  "winner": {
+    "family": "global_local",
+    "library": "lgbm",
+    "mode": "direct",
+    "nmae": 0.0759389977617928,
+    "mae": 22.84575431405484,
+    "mape": 0.07340608214126902,
+    "worst3": "常州,南京,南昌"
+  },
+  "label_policy": "observed_only",
+  "use_weather": true
+}

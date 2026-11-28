@@ -1,0 +1,109 @@
+{
+  "backtest_months": [
+    "2026-05",
+    "2026-06",
+    "2026-07",
+    "2026-08",
+    "2026-09",
+    "2026-10"
+  ],
+  "cut": "2026-04",
+  "winner": {
+    "mae": 0.037170428131037804,
+    "mape": 0.10213717366870866,
+    "nmae": 0.1022876362727887,
+    "worst3": "三亚,文山,天水",
+    "family": "global",
+    "library": "lgbm",
+    "mode": "direct",
+    "mode_r": 0,
+    "fam_r": 1,
+    "beat_seasonal": false
+  },
+  "ranking": [
+    {
+      "mae": 0.03299444949739914,
+      "mape": 0.08558211584164337,
+      "nmae": 0.08612021158365663,
+      "worst3": "三亚,文山,天水",
+      "family": "seasonal",
+      "library": "-",
+      "mode": "index"
+    },
+    {
+      "mae": 0.037170428131037804,
+      "mape": 0.10213717366870866,
+      "nmae": 0.1022876362727887,
+      "worst3": "三亚,文山,天水",
+      "family": "global",
+      "library": "lgbm",
+      "mode": "direct"
+    },
+    {
+      "mae": 0.03747778771503729,
+      "mape": 0.10648022168705278,
+      "nmae": 0.10654981713239488,
+      "worst3": "三亚,文山,淮安",
+      "family": "global",
+      "library": "xgb",
+      "mode": "direct"
+    },
+    {
+      "mae": 0.04536585932064393,
+      "mape": 0.10603732657297799,
+      "nmae": 0.10665795926890055,
+      "worst3": "三亚,海宁,洛阳",
+      "family": "global",
+      "library": "lgbm",
+      "mode": "recursive"
+    },
+    {
+      "mae": 0.0477017527686202,
+      "mape": 0.10897202944492117,
+      "nmae": 0.10941374616511837,
+      "worst3": "三亚,文山,洛阳",
+      "family": "global_local",
+      "library": "lgbm",
+      "mode": "recursive"
+    },
+    {
+      "mae": 0.03640052606992105,
+      "mape": 0.11029685114423744,
+      "nmae": 0.11156247039691138,
+      "worst3": "三亚,文山,淮安",
+      "family": "global_local",
+      "library": "xgb",
+      "mode": "direct"
+    },
+    {
+      "mae": 0.04855018625006215,
+      "mape": 0.11486479267197842,
+      "nmae": 0.11563126031643203,
+      "worst3": "三亚,天水,南通",
+      "family": "global_local",
+      "library": "lgbm",
+      "mode": "direct"
+    },
+    {
+      "mae": 0.040000761088753736,
+      "mape": 0.13214492660423138,
+      "nmae": 0.1340359977555196,
+      "worst3": "文山,三亚,洛阳",
+      "family": "global_local",
+      "library": "xgb",
+      "mode": "recursive"
+    },
+    {
+      "mae": 0.04120179773715053,
+      "mape": 0.1331715544457633,
+      "nmae": 0.13415204266551206,
+      "worst3": "文山,三亚,洛阳",
+      "family": "global",
+      "library": "xgb",
+      "mode": "recursive"
+    }
+  ],
+  "seasonal_nmae": 0.08612021158365663,
+  "primary_metric": "nmae",
+  "note": "预测族复用问题二：全局树 + 局部残差；季节指数仅作对照基线"
+}

@@ -1,0 +1,29 @@
+{
+  "daily_mape": 0.07340608214126902,
+  "daily_nmae": 0.0759389977617928,
+  "daily_worst3": "常州,南京,南昌",
+  "daily_winner": {
+    "family": "global_local",
+    "library": "lgbm",
+    "mode": "direct",
+    "nmae": 0.0759389977617928,
+    "mae": 22.84575431405484,
+    "mape": 0.07340608214126902,
+    "worst3": "常州,南京,南昌"
+  },
+  "monthly_nmae": 0.1022876362727887,
+  "monthly_mape": 0.10213717366870866,
+  "monthly_worst3": "三亚,文山,天水",
+  "monthly_winner": {
+    "mae": 0.037170428131037804,
+    "mape": 0.10213717366870866,
+    "nmae": 0.1022876362727887,
+    "worst3": "三亚,文山,天水",
+    "family": "global",
+    "library": "lgbm",
+    "mode": "direct",
+    "mode_r": 0,
+    "fam_r": 1,
+    "beat_seasonal": false
+  }
+}

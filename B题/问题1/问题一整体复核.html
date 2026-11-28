@@ -1,0 +1,137 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>问题一 · 清洗与模型复核</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#21322e;font:16px/1.72 "Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:auto;background:#fff;padding:clamp(18px,4vw,54px)}h1{font-size:clamp(28px,5vw,44px);line-height:1.2;margin:.4em 0}h2{font-size:24px;margin:0 0 10px}section{padding:22px 0;border-bottom:1px solid #dae1dc}p{margin:8px 0 12px}
+nav{display:flex;gap:6px 14px;flex-wrap:wrap;padding:12px 0}a{color:#006758;text-underline-offset:3px}
+.wide{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:8px;border-bottom:1px solid #dce4df}th{background:#eaf2ed;white-space:nowrap}td{font-variant-numeric:tabular-nums}select{font:inherit;padding:4px 8px;margin:0 15px 10px 4px}#count{color:#4a6359}tr[data-city] td{white-space:nowrap}
+</style><main><h1>问题一 · 清洗与模型复核</h1><nav><a href="#section1">清洗时先判定记录性质</a><a href="#section2">四模型如何取舍</a><a href="#section3">疫情期是否从训练中筛除</a><a href="#section4">哪些缺口需要优先复查</a><a href="#section5">实际缺口查询</a><a href="#section6">问题一的完成边界</a></nav><section id="section0"><p>建议保留原始实测值，用 M0 作线性基准，以经边界校准和春节修正的 <strong>M2（Huber＋B 样条）作为统一主模型候选</strong>。实际运营缺口的主要风险集中在异常期、长段缺失和日月总量矛盾；切换 M2 与 M3 对总体平均误差的影响相对较小。本次新增复核和替代方案试验，现有日表中的估计仍采用原分组规则。</p>
+</section><section id="section1"><h2>清洗时先判定记录性质</h2><div class="wide"><table>
+<thead>
+<tr>
+<th>日历记录</th>
+<th style="text-align:right">城市日</th>
+<th>分析口径</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>附件 1 有客流实测</td>
+<td style="text-align:right">67,532</td>
+<td>原值逐条对回。兰州有里程的 16 个零值保留并待核，插补训练、边界锚定和人工遮蔽评分均排除这 16 天。</td>
+</tr>
+<tr>
+<td>开通月份以前</td>
+<td style="text-align:right">394</td>
+<td>按附件 3 的月份列为运营前。</td>
+</tr>
+<tr>
+<td>开通月内且早于首条实测</td>
+<td style="text-align:right">42</td>
+<td>兰州 22 天、常州 20 天；准确开通日未知，留空。</td>
+</tr>
+<tr>
+<td>月表为零且整月日值缺失</td>
+<td style="text-align:right">61</td>
+<td>依赖月表可信及非负客流假设，推导日值为零并标注来源。</td>
+</tr>
+<tr>
+<td>模型估计</td>
+<td style="text-align:right">635</td>
+<td>分布在 11 城、50 段，441 天已有低置信标记；分布和因素主分析均取实测值。</td>
+</tr>
+</tbody>
+</table></div>
+<p>运营日的统计异常仅提示复查。真实的客流下跌应进入历史实绩；以模型估计“若无异常事件的正常水平”则属于另一项反事实任务。所有缺日同时缺当天原始天气；“极端天气伴客流下降”使用了当天客流，只能用于诊断。春节相对日期可由日历确定，可作为预测特征。<a href="%E7%AC%AC1%E9%97%AE_%E6%95%B0%E6%8D%AE%E8%B4%A8%E9%87%8F%E8%AF%8A%E6%96%AD%E4%B8%8E%E6%B8%85%E6%B4%97/%E7%BB%93%E6%9E%9C/%E6%B8%85%E6%B4%97%E5%8F%A3%E5%BE%84%E4%B8%8E%E6%9C%88%E8%A1%A8%E7%8B%AC%E7%AB%8B%E5%A4%8D%E6%A0%B8.md">清洗独立复核</a></p>
+</section><section id="section2"><h2>四模型如何取舍</h2><p>1,968 个遮蔽区间均用真实客流评分。每段先算日均绝对误差，再除以该段训练集客流中位数，得到 NMAE，区间等权。留一城市时，仅用其他 23 城的评分为各组挑模型；留一年时剔除 153 个跨年区间，检验选模规则在其他年份的表现。两者都是回顾性插补，每个内部缺口仍可使用本城缺口后的实测。不同遮蔽区间可能覆盖同一城市日。</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>方案</th>
+<th style="text-align:right">平均 NMAE</th>
+<th style="text-align:right">P90</th>
+<th style="text-align:right">误差 ≥20% 的区间</th>
+<th style="text-align:right">留一年平均 NMAE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M0 线性</td>
+<td style="text-align:right">13.02%</td>
+<td style="text-align:right">23.70%</td>
+<td style="text-align:right">15.70%</td>
+<td style="text-align:right">12.62%</td>
+</tr>
+<tr>
+<td>M1 Huber＋傅里叶</td>
+<td style="text-align:right">9.79%</td>
+<td style="text-align:right">19.18%</td>
+<td style="text-align:right">9.10%</td>
+<td style="text-align:right">9.33%</td>
+</tr>
+<tr>
+<td>M2 Huber＋B 样条</td>
+<td style="text-align:right"><strong>9.56%</strong></td>
+<td style="text-align:right"><strong>18.44%</strong></td>
+<td style="text-align:right"><strong>8.59%</strong></td>
+<td style="text-align:right"><strong>9.17%</strong></td>
+</tr>
+<tr>
+<td>M3 Huber＋GAM</td>
+<td style="text-align:right">9.70%</td>
+<td style="text-align:right">19.00%</td>
+<td style="text-align:right">9.04%</td>
+<td style="text-align:right">9.24%</td>
+</tr>
+<tr>
+<td>其他城市／年份按缺口组选模</td>
+<td style="text-align:right">9.65%</td>
+<td style="text-align:right">18.68%</td>
+<td style="text-align:right">8.69%</td>
+<td style="text-align:right">9.29%</td>
+</tr>
+</tbody>
+</table></div>
+<p>M2 在 24 城各自的平均误差均低于 M0。相对 M2，M3 高约 0.13 个百分点，城市整簇配对自助区间为 0.04 至 0.24 个百分点。现行分组选模在同一批样本上复评为 9.54%，与固定 M2 的结果接近，但选模及复评存在样本复用。<a href="%E7%AC%AC1%E9%97%AE_%E6%95%B0%E6%8D%AE%E8%B4%A8%E9%87%8F%E8%AF%8A%E6%96%AD%E4%B8%8E%E6%B8%85%E6%B4%97/%E7%BB%93%E6%9E%9C/%E6%A8%A1%E5%9E%8B%E9%80%89%E6%8B%A9%E5%A4%8D%E6%A0%B8.md">模型选择复核</a></p>
+<p><strong>真实缺口的权重。</strong> 50 个实际缺口中，38 个为 1–14 天内部缺口；仅有 5 个超过 30 天的内部缺口，却涉及 269 个估计日。按实际各组缺口段数重加权，现行分组和线性基准的遮蔽平均误差为 7.80% 和 11.59%；按各组实际缺失天数重加权，为 9.72% 和 13.31%。这两组数字属于按缺口结构推算的参考值。真实缺日可能集中在特殊事件期，其精度仍未知。<a href="%E7%AC%AC1%E9%97%AE_%E6%95%B0%E6%8D%AE%E8%B4%A8%E9%87%8F%E8%AF%8A%E6%96%AD%E4%B8%8E%E6%B8%85%E6%B4%97/%E7%BB%93%E6%9E%9C/%E5%AE%9E%E9%99%85%E7%BC%BA%E5%8F%A3%E5%88%86%E5%B1%82%E5%A4%8D%E6%A0%B8.csv">分组明细</a></p>
+<p><strong>边界修正。</strong> 对 768 个超过 30 天的内部遮蔽段，保持现行组内模型和春节因子，将原有对数边界修正按距最近端点每 14 天减半。平均误差从 11.10% 降至 10.44%，P90 从 20.32% 降至 19.23%。南昌 86 天样本从 66.32% 降至 48.70%，仍略高于 M0 的 48.04%。另一项固定 M2、14 天线性衰减至零的试验在该例降至 37.99%，但同长度组均值反而略升。两种衰减均为探索性设定；端点差异很大时应报告方案分歧，单个案例不足以决定统一改模。<a href="%E7%AC%AC1%E9%97%AE_%E6%95%B0%E6%8D%AE%E8%B4%A8%E9%87%8F%E8%AF%8A%E6%96%AD%E4%B8%8E%E6%B8%85%E6%B4%97/%E7%BB%93%E6%9E%9C/%E5%B1%80%E9%83%A8%E8%BE%B9%E7%95%8C%E6%A0%A1%E5%87%86%E5%8E%8B%E5%8A%9B%E6%B5%8B%E8%AF%95.csv">半衰期压力测试</a></p>
+</section><section id="section3"><h2>疫情期是否从训练中筛除</h2><p>固定使用 M2，沿用本地统一时期 2020-01-23 至 2023-02-28，把窗口内观测从回归、边界和春节模板中全部移除，再对同一缺口配对评分。两种方案使用相同的原始归一化分母。下表仅在两种方案均能拟合的样本上比较。</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>遮蔽区间</th>
+<th style="text-align:right">可配对／总数</th>
+<th style="text-align:right">保留疫情期</th>
+<th style="text-align:right">剔除疫情期</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>整段在窗口内</td>
+<td style="text-align:right">713／760</td>
+<td style="text-align:right">10.34%</td>
+<td style="text-align:right">31.95%</td>
+</tr>
+<tr>
+<td>整段在窗口外</td>
+<td style="text-align:right">1,160／1,168</td>
+<td style="text-align:right">8.42%</td>
+<td style="text-align:right">8.27%</td>
+</tr>
+<tr>
+<td>跨越边界</td>
+<td style="text-align:right">39／40</td>
+<td style="text-align:right">22.27%</td>
+<td style="text-align:right">27.79%</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>历史客流补值应保留疫情期的有效观测。</strong> 整段剔除还会造成 56 个样本训练数据不足。若研究通常年份的规律，应单列排除窗口后的描述结果。例如，剔除该窗口后，跨城 2 月季节指数从 77.37 升至 84.08，周日相对周一的估计从 −14.97% 收窄至 −10.20%，春节节中从 −45.13% 变为 −45.39%。这里比较的是两个时期构成不同的样本，不能从差异推出疫情的净因果效应。<a href="%E7%AC%AC1%E9%97%AE_%E6%95%B0%E6%8D%AE%E8%B4%A8%E9%87%8F%E8%AF%8A%E6%96%AD%E4%B8%8E%E6%B8%85%E6%B4%97/%E7%BB%93%E6%9E%9C/%E7%96%AB%E6%83%85%E6%9C%9F%E8%AE%AD%E7%BB%83%E5%89%94%E9%99%A4%E9%85%8D%E5%AF%B9%E5%A4%8D%E6%B5%8B.csv">配对训练复测</a> · <a href="%E7%AC%AC2%E9%97%AE_%E5%AE%A2%E6%B5%81%E5%88%86%E5%B8%83%E4%B8%8E%E8%B6%8B%E5%8A%BF/%E7%BB%93%E6%9E%9C/%E7%96%AB%E6%83%85%E4%B8%8E%E6%B8%85%E6%B4%97%E5%8F%A3%E5%BE%84%E5%A4%8D%E6%A0%B8.md">分布敏感性</a> · <a href="%E7%AC%AC3%E9%97%AE_%E5%BD%B1%E5%93%8D%E5%9B%A0%E7%B4%A0%E9%87%8F%E5%8C%96/%E7%BB%93%E6%9E%9C/%E7%96%AB%E6%83%85%E4%B8%8E%E6%B8%85%E6%B4%97%E5%8F%A3%E5%BE%84%E5%A4%8D%E6%A0%B8.md">因素敏感性</a></p>
+</section><section id="section4"><h2>哪些缺口需要优先复查</h2><p>有模型补值且有正值同口径月表的 <strong>24 个城市月</strong>覆盖 334 个估计日。以附件 2 为参照，补值前后的平均绝对月偏差从 26.90% 降至 11.95%，但超过 5% 的月份从 11 个增至 <strong>13 个</strong>。上海 2022 年 5 月已有观测合计 26.4 万人次，月表 27.7，模型再补 19.29；石家庄 2021 年 2 月已有观测合计已达月表 174.5，模型再补 95.28。应核对这些月的统计范围、运营状态和缺口合计，再决定能否采用模型日值。</p>
+<p><strong>月表可以作为软约束。</strong> 我们仅对内部遮蔽段测试：要求该月其余日期有实测、当月有同口径正值月表、该城另有至少 12 个完整可比月。用其他完整月估计容差，取绝对相对偏差第 90 百分位与 5% 中较大者。只有预测月合计越过容差带时才按比例缩放缺口估计，保留段内相对形状；已有实测超上界时停止校正。排除苏州；允许事后使用已发布的月报。</p>
+<p>1,261 个有可检日期的遮蔽段，按可检部分逐日真值评分，平均 NMAE 从 <strong>9.37% 降至 8.11%</strong>。428 段实际触发调整，其中 408 段改善、20 段变差。真实缺口的 24 个可比月中，有 12 个月的缺口合计会被调整；这仍不足以确定真实缺日内哪天停运或恢复。建议把月表约束作为这些月份的复核方案，给出原模型与约束估计两种结果，尤其注意月报与日表可能共有漏报来源。<a href="%E7%AC%AC1%E9%97%AE_%E6%95%B0%E6%8D%AE%E8%B4%A8%E9%87%8F%E8%AF%8A%E6%96%AD%E4%B8%8E%E6%B8%85%E6%B4%97/%E7%BB%93%E6%9E%9C/%E6%9C%88%E8%A1%A8%E7%BA%A6%E6%9D%9F%E9%81%AE%E8%94%BD%E8%AF%95%E9%AA%8C.csv">遮蔽试验</a> · <a href="%E7%AC%AC1%E9%97%AE_%E6%95%B0%E6%8D%AE%E8%B4%A8%E9%87%8F%E8%AF%8A%E6%96%AD%E4%B8%8E%E6%B8%85%E6%B4%97/%E7%BB%93%E6%9E%9C/%E7%9C%9F%E5%AE%9E%E7%BC%BA%E5%8F%A3%E6%9C%88%E5%BA%A6%E6%95%8F%E6%84%9F%E6%80%A7.csv">真实缺口合计对照</a></p>
+</section><section id="section5"><h2>实际缺口查询</h2><p>包括全部 50 段模型估计。P90 为同组人工遮蔽的归一化误差第 90 百分位，是复核参照，不能解释为这段真实缺口的误差上限。</p><label>城市 <select id="city"><option>全部城市</option><option>上海</option><option>厦门</option><option>哈尔滨</option><option>杭州</option><option>武汉</option><option>沈阳</option><option>深圳</option><option>石家庄</option><option>贵阳</option><option>郑州</option><option>长春</option></select></label><span id="count"></span><div class="wide"><table><thead><tr><th>城市</th><th>起点</th><th>终点</th><th>天数</th><th>缺口组</th><th>现用模型</th><th>同组 P90</th><th>置信说明</th></tr></thead><tbody><tr data-city="长春"><td>长春</td><td>2019-06-07</td><td>2019-08-31</td><td>86</td><td>61–90 天</td><td>M2</td><td>22.3%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="武汉"><td>武汉</td><td>2020-01-24</td><td>2020-03-27</td><td>64</td><td>61–90 天</td><td>M2</td><td>22.3%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="长春"><td>长春</td><td>2019-01-01</td><td>2019-02-21</td><td>52</td><td>首端</td><td>M2</td><td>25.1%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-05-06</td><td>2026-06-17</td><td>43</td><td>31–60 天</td><td>M3</td><td>17.9%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="石家庄"><td>石家庄</td><td>2021-01-10</td><td>2021-02-18</td><td>40</td><td>31–60 天</td><td>M3</td><td>17.9%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="长春"><td>长春</td><td>2019-05-01</td><td>2019-06-05</td><td>36</td><td>31–60 天</td><td>M3</td><td>17.9%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="长春"><td>长春</td><td>2019-04-05</td><td>2019-04-29</td><td>25</td><td>15–30 天</td><td>M1</td><td>17.3%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-08-22</td><td>2026-09-12</td><td>22</td><td>15–30 天</td><td>M1</td><td>17.3%</td><td>常规估计</td></tr><tr data-city="沈阳"><td>沈阳</td><td>2022-03-24</td><td>2022-04-12</td><td>20</td><td>15–30 天</td><td>M1</td><td>17.3%</td><td>常规估计</td></tr><tr data-city="长春"><td>长春</td><td>2022-03-12</td><td>2022-03-31</td><td>20</td><td>15–30 天</td><td>M1</td><td>17.3%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="哈尔滨"><td>哈尔滨</td><td>2022-04-21</td><td>2022-05-04</td><td>14</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-10-14</td><td>2026-10-27</td><td>14</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="长春"><td>长春</td><td>2019-03-09</td><td>2019-03-21</td><td>13</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="厦门"><td>厦门</td><td>2026-10-20</td><td>2026-10-31</td><td>12</td><td>尾端</td><td>M1</td><td>27.7%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="长春"><td>长春</td><td>2019-03-23</td><td>2019-04-03</td><td>12</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="上海"><td>上海</td><td>2022-05-11</td><td>2022-05-21</td><td>11</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="郑州"><td>郑州</td><td>2021-07-21</td><td>2021-07-31</td><td>11</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="郑州"><td>郑州</td><td>2021-09-01</td><td>2021-09-11</td><td>11</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-09-14</td><td>2026-09-22</td><td>9</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="石家庄"><td>石家庄</td><td>2022-08-29</td><td>2022-09-05</td><td>8</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-06-19</td><td>2026-06-25</td><td>7</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-03-28</td><td>2026-04-02</td><td>6</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-04-11</td><td>2026-04-16</td><td>6</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-04-18</td><td>2026-04-23</td><td>6</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-07-15</td><td>2026-07-20</td><td>6</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-07-25</td><td>2026-07-30</td><td>6</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-08-08</td><td>2026-08-13</td><td>6</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="长春"><td>长春</td><td>2019-02-23</td><td>2019-02-28</td><td>6</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="长春"><td>长春</td><td>2019-03-02</td><td>2019-03-07</td><td>6</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-01-10</td><td>2026-01-14</td><td>5</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-03-01</td><td>2026-03-04</td><td>4</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-03-23</td><td>2026-03-26</td><td>4</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-10-08</td><td>2026-10-11</td><td>4</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="深圳"><td>深圳</td><td>2022-03-14</td><td>2022-03-17</td><td>4</td><td>4–14 天</td><td>M3</td><td>13.6%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-01-18</td><td>2026-01-20</td><td>3</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-01-24</td><td>2026-01-26</td><td>3</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-01-29</td><td>2026-01-31</td><td>3</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-04-07</td><td>2026-04-09</td><td>3</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-04-25</td><td>2026-04-27</td><td>3</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-06-28</td><td>2026-06-30</td><td>3</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-08-04</td><td>2026-08-06</td><td>3</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="长春"><td>长春</td><td>2022-05-01</td><td>2022-05-03</td><td>3</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-03-07</td><td>2026-03-08</td><td>2</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-08-01</td><td>2026-08-02</td><td>2</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-09-25</td><td>2026-09-26</td><td>2</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="沈阳"><td>沈阳</td><td>2022-03-19</td><td>2022-03-20</td><td>2</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-04-29</td><td>2026-04-29</td><td>1</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="杭州"><td>杭州</td><td>2026-09-28</td><td>2026-09-28</td><td>1</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="沈阳"><td>沈阳</td><td>2022-03-22</td><td>2022-03-22</td><td>1</td><td>1–3 天</td><td>M3</td><td>12.1%</td><td>常规估计</td></tr><tr data-city="贵阳"><td>贵阳</td><td>2019-01-01</td><td>2019-01-01</td><td>1</td><td>首端</td><td>M2</td><td>25.1%</td><td>边界或运营状态不确定，模型值仅供低置信度参考</td></tr></tbody></table></div></section><section id="section6"><h2>问题一的完成边界</h2><p>第（2）问已有分布、趋势、疑似断点和城市比较；假期仍是三大节日近似窗口，调休与补班日期未完整识别。第（3）问的天气、节日、疫情阶段、人口、运营年限及<strong>主办城体育赛事窗口</strong>解释为条件关联；赛事日期来自公开官方报道（见第 3 问资料），非附件字段。逐城防控措施的独立影响仍缺少可核验的逐日暴露。</p>
+</section></main><script>
+const selector=document.getElementById('city'),rows=[...document.querySelectorAll('tr[data-city]')];
+function filter(){let n=0;for(const row of rows){row.hidden=!!selector.selectedIndex&&row.dataset.city!==selector.value;if(!row.hidden)n++}
+document.getElementById('count').textContent=n+' 段缺口'}selector.onchange=filter;filter();
+</script></html>
