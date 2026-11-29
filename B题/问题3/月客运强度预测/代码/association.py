@@ -45,6 +45,8 @@ def run_association(panel: pd.DataFrame | None = None) -> dict:
     agg = sub.groupby('city').agg(
         rho=('rho', 'mean'),
         pop=('pop', 'mean'),
+        area_km2=('area_km2', 'first'),
+        density=('density', 'mean'),
         mileage=('mileage', 'mean'),
         age_years=('age_years', 'mean'),
         n_lines=('n_lines', 'mean'),
@@ -52,7 +54,6 @@ def run_association(panel: pd.DataFrame | None = None) -> dict:
     agg['log_rho'] = np.log(agg['rho'].clip(lower=config.RHO_FLOOR))
     agg['log_pop'] = np.log(agg['pop'].clip(lower=1.0))
     agg['log_mileage'] = np.log(agg['mileage'].clip(lower=1e-3))
-    agg['density'] = agg['pop'] / agg['mileage'].clip(lower=1e-3)
     agg['log_density'] = np.log(agg['density'].clip(lower=1e-6))
 
     # 相关
@@ -90,7 +91,7 @@ def run_association(panel: pd.DataFrame | None = None) -> dict:
         return '***' if p < 0.01 else '**' if p < 0.05 else '*' if p < 0.1 else ''
 
     lines = ['# 关联分析摘要', '']
-    lines.append('样本：54 城（除珠海），2025-11～2026-10 月均强度与外生指标。')
+    lines.append(f'有效截面样本：{len(agg)} 城，2025-11～2026-10 月均强度与外生指标。')
     lines.append('')
     lines.append('## 回归 A：logρ ~ log人口 + 运营年限 + log里程')
     for _, r in reg1.iterrows():
@@ -100,7 +101,7 @@ def run_association(panel: pd.DataFrame | None = None) -> dict:
             f"- {r['term']}: coef={r['coef']:.4f} (se={r['se']:.4f}, p={r['p']:.3f}){star(r['p'])}"
         )
     lines.append('')
-    lines.append('## 回归 B：logρ ~ log人口 + 运营年限 + log(人口/里程)')
+    lines.append('## 回归 B：logρ ~ log人口 + 运营年限 + log(人口密度)')
     for _, r in reg2.iterrows():
         if r['term'] == 'const':
             continue
@@ -108,7 +109,7 @@ def run_association(panel: pd.DataFrame | None = None) -> dict:
             f"- {r['term']}: coef={r['coef']:.4f} (se={r['se']:.4f}, p={r['p']:.3f}){star(r['p'])}"
         )
     lines.append('')
-    lines.append('成熟度代理=运营年限；密度代理=市区人口/运营里程。')
+    lines.append('成熟度代理=运营年限；人口密度=全域常住人口（人）/对应行政面积（平方公里）。面积来源与估算方法见资料目录。')
     (config.OUT / '关联分析摘要.md').write_text('\n'.join(lines), encoding='utf-8')
     print('association done, n=', len(agg))
     return {'n': len(agg), 'reg': regs, 'corr': corr}

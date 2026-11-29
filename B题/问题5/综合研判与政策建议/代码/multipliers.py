@@ -97,14 +97,7 @@ def build_effect_multipliers() -> pd.DataFrame:
 
 
 def build_event_breakdown_table() -> pd.DataFrame:
-    """赛中分项（若变量名可识别）。"""
-    br = load_event_breakdown()
-    # 分项表与主表结构相同；筛含赛事名的行
-    sub = br.loc[br['变量'].astype(str).str.startswith('体育赛事分项_')].copy()
-    if sub.empty:
-        return pd.DataFrame(columns=['变量', '效应%', '倍率m', '下限%', '上限%', 'p值'])
-    out = sub[['变量', '效应%', '下限%', '上限%', 'p值']].copy()
-    out['倍率m'] = 1.0 + out['效应%'] / 100.0
-    for c in ['效应%', '下限%', '上限%', '倍率m', 'p值']:
-        out[c] = out[c].astype(float).round(4)
-    return out.reset_index(drop=True)
+    """将城市×年×月模型的赛中分项点估计转换为需求倍率。"""
+    events = load_event_breakdown()
+    events['倍率m'] = 1.0 + events['效应%'] / 100.0
+    return events[['赛事', '效应%', '倍率m']]

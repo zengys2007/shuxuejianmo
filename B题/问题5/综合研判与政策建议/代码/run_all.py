@@ -50,7 +50,7 @@ def main():
         json.dumps(metrics, ensure_ascii=False, indent=2), encoding='utf-8'
     )
 
-    write_measures_md(effects, ratio_sum, type_pol, bands)
+    write_measures_md(effects, ratio_sum, type_pol, bands, event_multipliers=event_br)
     write_analysis_points(effects, ratio_sum, type_pol, bands)
 
     # 措施总表扁平行（看板/论文粘贴）

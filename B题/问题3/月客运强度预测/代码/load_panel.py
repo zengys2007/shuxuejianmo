@@ -108,7 +108,13 @@ def attach_exogenous(monthly: pd.DataFrame) -> pd.DataFrame:
     df['pop'] = df.apply(pop_for_row, axis=1)
     df['log_pop'] = np.log(df['pop'].clip(lower=1.0))
     df['log_mileage'] = np.log(df['mileage'].clip(lower=1e-3))
-    df['density'] = df['pop'] / df['mileage'].clip(lower=1e-3)  # 万人/公里，规模—密度代理
+    areas = pd.read_csv(config.DATA / '行政面积.csv').set_index('city', verify_integrity=True)['area_km2']
+    official = pd.read_csv(config.DATA / '官方面积校正.csv').set_index('city', verify_integrity=True)['area_km2']
+    areas.update(official)
+    df['area_km2'] = df['city'].map(areas)
+    if not (np.isfinite(df['area_km2']) & df['area_km2'].gt(0)).all():
+        raise ValueError('行政面积缺失或无效')
+    df['density'] = df['pop'] * 10000 / df['area_km2']  # 人/平方公里
     df['log_density'] = np.log(df['density'].clip(lower=1e-6))
     df['maturity'] = df['age_years']  # 成熟度主代理：运营年限
     return df

@@ -70,6 +70,7 @@ def write_report(summary: pd.DataFrame, record: dict, rho_info: dict):
         '- 预测窗里程持平；新线开通需重跑敏感性。',
         '',
     ]
+    lines.extend(['', '## 数据来源', '', '客运强度取附件 2，人口取附件 4。行政面积中 4 城采用政府发布值，50 城采用 DataV.GeoAtlas 边界估算。[人口密度定义与逐城面积出处](../资料/人口密度数据来源.md)'])
     (config.OUT / '分析要点.md').write_text('\n'.join(lines), encoding='utf-8')
 
 

@@ -10,7 +10,7 @@ Q = ITEM.parent
 sys.path.insert(0, str(next(Q.glob('第2问*/代码'))))
 from distributions import load as load_daily, ROOT
 from q1_data_cleaning import HOLIDAYS_OTHER, PANDEMIC_PHASES, SPRING_FESTIVAL
-from event_sensitivity import HEADERS, comparison_note, comparison_rows
+from event_sensitivity import HEADERS, NOTE, event_rows
 
 EVENT_CALENDAR = ITEM / '资料' / '赛事日历.csv'
 
@@ -188,7 +188,7 @@ def write_event_sensitivity(frame, events, out):
     result.to_csv(out / '赛事分项基准复核.csv', encoding='utf-8-sig', index_label='赛事')
 
 
-def write_report(effects, breakdown, exposure, events):
+def write_report(effects, exposure, events):
     def fmt(row):
         p = row['p值']
         ptext = 'p<0.001' if p < 0.001 else f'p={p:.3f}'
@@ -211,10 +211,6 @@ def write_report(effects, breakdown, exposure, events):
         f"赛中 {fmt(effects.loc['体育赛事阶段_体育赛事赛中'])}；"
         f"赛后 {fmt(effects.loc['体育赛事阶段_体育赛事赛后'])}"
     )
-    per_event = '；'.join(
-        f"{name} {fmt(breakdown.loc['体育赛事分项_' + name])}"
-        for name in events['赛事']
-    )
     counts = exposure.groupby('体育赛事分项').size()
     count_line = '、'.join(f'{name} {counts.get(name, 0)} 日' for name in events['赛事'])
 
@@ -226,7 +222,7 @@ def write_report(effects, breakdown, exposure, events):
 |---|---|---|
 | 星期 | 相对周一，周五 {effects.loc['weekday_4', '效应%']:+.1f}%，周六 {effects.loc['weekday_5', '效应%']:+.1f}%，周日 {effects.loc['weekday_6', '效应%']:+.1f}% | 普通周末客流较低，周五相对突出 |
 | 三大节日 | 春节前七日 {effects.loc['phase_春节节前', '效应%']:+.1f}%，节中 {effects.loc['phase_春节节中', '效应%']:+.1f}%，节后七日 {effects.loc['phase_春节节后', '效应%']:+.1f}%；五一对应 {effects.loc['phase_五一节前', '效应%']:+.1f}% / {effects.loc['phase_五一节中', '效应%']:+.1f}% / {effects.loc['phase_五一节后', '效应%']:+.1f}%；国庆对应 {effects.loc['phase_国庆节前', '效应%']:+.1f}% / {effects.loc['phase_国庆节中', '效应%']:+.1f}% / {effects.loc['phase_国庆节后', '效应%']:+.1f}% | 参照为节前中后窗口以外的日期。窗口来自本地旧脚本，包含近似假期边界 |
-| 重大体育赛事 | {sport} | 仅标记题面四场赛事的**主办城 × 公开赛期**（及赛前/后各 7 日）。暴露日数：{count_line}。分项赛中：{per_event}。来源与口径见[重大体育赛事日历](../资料/重大体育赛事日历.md) |
+| 重大体育赛事 | {sport} | 四场赛事合并估计。仅标记**主办城 × 公开赛期**（及赛前/后各 7 日）。暴露日数：{count_line}。来源见[重大体育赛事日历](../资料/重大体育赛事日历.md) |
 | 天气 | 降水每增加 10 毫米关联 {effects.loc['降水每10毫米', '效应%']:+.2f}%；有雪 {effects.loc['雪', '效应%']:+.1f}%；最高温至少 35℃ {effects.loc['最高温至少35度', '效应%']:+.1f}% | 同时控制降水量后的雨天标记与温度代理见系数表 |
 | 疫情时期 | 第一波窗口 {effects.loc['疫情阶段_疫情第一波（武汉封城至解封）', '效应%']:+.1f}%；防控转段窗口 {effects.loc['疫情阶段_防控转段与感染高峰', '效应%']:+.1f}% | 采用项目已有统一日期窗口。附件没有逐城逐日政策暴露或强度 |
 | 运营年限 | 见截面模型 | 24 城横截面，控制人口 |
@@ -234,19 +230,18 @@ def write_report(effects, breakdown, exposure, events):
 
 **体育赛事识别。** 赛期取开闭幕式公开日期；冬奥仅标记北京（张家口不在 24 城）；十四运会仅标记西安。日历 CSV 与链接清单见资料目录。估计不能分离观赛出行、交通管制、假期重叠与自愿减少出行。
 
-{event_comparison_markdown(ITEM / '结果')}
+{event_markdown(ITEM / '结果')}
 
 **人口与年限的估计口径。** 在城市和年份固定效应下，运营年限与开通时间及年份近乎共线。为独立展示城际差异，采用附件 4 最新可用完整人口年度 2025 年，回归 24 城日均客流的自然对数对人口对数与运营年限，使用 HC3 异方差稳健区间，残差自由度 21。人口按题末说明解释为含县和代管县级市的全市常住人口，运营年限从附件 3 开通月份首日计至年末。模型没有控制所有城际差异。
 
-[日度模型全部系数、区间和 p 值](日度条件关联.csv) · [赛事分项系数](赛事分项条件关联.csv) · [人口与年限模型](城市规模与年限关联.csv) · [城市截面输入](2025城市截面.csv) · [赛事来源说明](../资料/重大体育赛事日历.md)
+[日度模型全部系数、区间和 p 值](日度条件关联.csv) · [人口与年限模型](城市规模与年限关联.csv) · [城市截面输入](2025城市截面.csv) · [赛事来源说明](../资料/重大体育赛事日历.md)
 '''
     (ITEM / '结果' / '分析报告.md').write_text(text, encoding='utf-8')
 
 
-def event_comparison_markdown(out):
-    rows = ['| ' + ' | '.join(row) + ' |' for row in [HEADERS, ['---', '---:', '---:'], *comparison_rows(out)]]
-    return '\n'.join(['## 赛事分项的基准复核', '', *rows, '', comparison_note(out), '',
-                      '[复核数据](赛事分项基准复核.csv)'])
+def event_markdown(out):
+    rows = ['| ' + ' | '.join(row) + ' |' for row in [HEADERS, ['---', '---:'], *event_rows(out)]]
+    return '\n'.join(['## 赛事分项', '', *rows, '', NOTE])
 
 
 def main(event_sensitivity_only=False):
@@ -275,7 +270,7 @@ def main(event_sensitivity_only=False):
     Z = pd.DataFrame({'常数': 1., '人口增加10%': np.log(x['人口万人']) / np.log(1.1), '运营年限增加5年': x['运营年限'] / 5})
     cross = regression(np.log(x['mean']), Z)
     cross.to_csv(out / '城市规模与年限关联.csv', encoding='utf-8-sig')
-    write_report(effects, breakdown, exposure, events)
+    write_report(effects, exposure, events)
     sport = effects.loc[[
         '体育赛事阶段_体育赛事赛前', '体育赛事阶段_体育赛事赛中', '体育赛事阶段_体育赛事赛后'
     ], ['效应%', '下限%', '上限%', 'p值']]

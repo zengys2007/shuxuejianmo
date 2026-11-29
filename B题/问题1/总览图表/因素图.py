@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'code'))
-from event_sensitivity import comparison_html
+from event_sensitivity import event_html
 
 
 def records(folder, name):
@@ -93,7 +93,7 @@ def render(q: Path) -> str:
         ('运营年限', '2025 年 24 城横截面，控制全市常住人口。', [('运营年限增加 5 年',cross['运营年限增加5年'])]),
         ('人口规模', '同一横截面，控制运营年限。附件 4 的全市常住人口含县及代管县级市。', [('人口多 10%',cross['人口增加10%'])]),
     ]
-    extras = {'重大体育赛事': comparison_html(folder)}
+    extras = {'重大体育赛事': event_html(folder)}
     content=''.join(f'<details{(" open" if i==0 else "")}><summary>{name}</summary><p>{note}</p>{curves.get(name,"")}{forest(items) if items else ""}{extras.get(name,"")}</details>' for i,(name,note,items) in enumerate(sections))
     return '''<style>
 .q1f{color:inherit}.q1f details{margin:.6rem 0;border:1px solid #cddad4;border-radius:7px;padding:.6rem .85rem;background:#fff;color:#20352f}

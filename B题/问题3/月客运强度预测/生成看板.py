@@ -98,6 +98,7 @@ th{{color:#31584b;background:#e8f0eb}}
 <p>{intro}</p>
 <label>{html.escape(label)} <select id="pick">{opts}</select></label>
 {body}
+<p>客运强度取附件 2，人口取附件 4。行政面积中 4 城采用政府发布值，50 城采用 DataV.GeoAtlas 边界估算。<a href="../资料/人口密度数据来源.md">人口密度定义与逐城面积出处</a></p>
 </main>
 <script>
 const pick=document.querySelector('select');

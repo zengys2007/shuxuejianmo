@@ -8,7 +8,7 @@ from datetime import date
 
 Q=Path(__file__).resolve().parent
 sys.path.insert(0, str(Q.parent / 'code'))
-from event_sensitivity import comparison_html
+from event_sensitivity import event_html
 plt.rcParams.update({"font.sans-serif":["Microsoft YaHei"],"axes.unicode_minus":False,"svg.fonttype":"none","font.size":10})
 
 def read(folder,name):
@@ -88,7 +88,7 @@ def factor_page():
             v+=table(['因素','估计差异','95% 区间','p 值'],[[n,f'{a:+.2f}%',f'{b:.2f}% 至 {c:.2f}%','<0.001' if float(r['p值'])<.001 else f"{float(r['p值']):.3f}"] for n,a,b,c,r in zip(names,eff,lo,hi,rows)])
             v+='<p>'+('截面响应为日均客流对数，区间使用 HC3 稳健标准误。' if rows[0] in cross else '日模型响应为 log(1+客流)，百分比对应 1+客流的条件差异。控制城市、年份、月份等变量，按城市聚类估计区间。')+' p 值未作多重检验校正。</p>'
         if name == '重大体育赛事':
-            v += comparison_html(out)
+            v += event_html(out)
         sections[name]=v
     page(out,'客流影响因素','选择因素',sections,'问题一（3） · 查看七类因素的效应方向、量级及估计精度。所列结果为条件关联。')
 

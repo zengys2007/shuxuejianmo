@@ -21,7 +21,9 @@ def load_effects() -> pd.DataFrame:
 
 
 def load_event_breakdown() -> pd.DataFrame:
-    return _effects_table(config.Q1_EVENT_BREAKDOWN)
+    return pd.read_csv(config.Q1_EVENT_BREAKDOWN, usecols=['赛事', '城市年月固定效应%']).rename(
+        columns={'城市年月固定效应%': '效应%'}
+    )
 
 
 def effect_lookup(df: pd.DataFrame, key: str) -> dict:

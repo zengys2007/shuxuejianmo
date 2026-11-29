@@ -19,8 +19,7 @@ import pandas as pd
 Q = Path(__file__).resolve().parent
 OUT = Q / '结果'
 sys.path.insert(0, str(Q / '代码'))
-sys.path.insert(0, str(Q.parents[1] / 'code'))
-from event_sensitivity import comparison_html
+from multipliers import build_event_breakdown_table
 
 plt.rcParams.update({
     'font.sans-serif': ['Microsoft YaHei', 'SimHei'],
@@ -98,6 +97,7 @@ ul{{padding-left:1.2em}}
 <p>{intro}</p>
 <label>{html.escape(label)} <select id="pick">{opts}</select></label>
 {body}
+<p>客运强度取附件 2，人口取附件 4。行政面积中 4 城采用政府发布值，50 城采用 DataV.GeoAtlas 边界估算。<a href="../../../问题3/月客运强度预测/资料/人口密度数据来源.md">人口密度定义与逐城面积出处</a></p>
 </main>
 <script>
 const pick=document.querySelector('select');
@@ -196,7 +196,7 @@ def sec_capacity(effects, ratio_sum, ratio):
     )
 
 
-def sec_holiday_event(effects, event_br):
+def sec_holiday_event(effects, event_multipliers):
     hol = effects[effects['主题'] == '节假日预案']
     ev = effects[effects['主题'] == '赛事预案']
 
@@ -219,31 +219,19 @@ def sec_holiday_event(effects, event_br):
         [r['场景'], f"{r['效应%']}%", r['倍率m'], r['可操作措施'], r['触发条件']]
         for _, r in pd.concat([hol, ev]).iterrows()
     ]
-    br_rows = []
-    if len(event_br):
-        for _, r in event_br.iterrows():
-            br_rows.append([r['变量'], f"{r['效应%']}%", r['倍率m'], f"{r['p值']:.4f}"])
-
-    html_br = ''
-    if br_rows:
-        fig, ax = plt.subplots(figsize=(7, 3.4))
-        lab = [str(x).replace('体育赛事分项_', '') for x in event_br['变量']]
-        ax.bar(lab, event_br['效应%'], color=COLORS[5])
-        ax.axhline(0, color='#333', lw=0.8)
-        ax.set_ylabel('效应%')
-        ax.set_title('赛中分项（主办城）')
-        svg3 = figure(ax, '分项')
-        html_br = '<h2>赛中分项（原报告）</h2>' + svg3 + table(['变量', '效应%', '倍率', 'p值'], br_rows)
-
-    factors_out = next((Q.parents[1] / '问题1').glob('第3问*/结果'))
+    event_rows = [
+        [r['赛事'], f"{r['效应%']:+.2f}%", f"{r['倍率m']:.4f}"]
+        for _, r in event_multipliers.iterrows()
+    ]
 
     return (
         '<h2>节假日与赛事预案</h2>'
         + svg1
         + svg2
         + table(['场景', '效应%', '倍率', '措施', '触发'], rows)
-        + html_br
-        + comparison_html(factors_out)
+        + '<h3>赛事分项需求倍率（方案 A）</h3>'
+        + '<p>采用城市×年×月固定效应的赛中分项估计，倍率 m = 1 + 效应% / 100，用于主办城赛期客流情景测算。</p>'
+        + table(['赛事', '赛中客流条件关联', '需求倍率 m'], event_rows)
     )
 
 
@@ -277,7 +265,7 @@ def sec_policy(type_pol, roster, bullets):
     ax.set_xticklabels(type_pol['类型'], rotation=15)
     ax.set_ylabel('ρ')
     ax2.set_ylabel('avg_growth')
-    ax.set_title('四类中心：强度 vs 近窗增长（方案 D）')
+    ax.set_title('各类中心：强度 vs 近窗增长（方案 D）')
     ax.legend(loc='upper left')
     ax2.legend(loc='upper right')
     svg = figure(ax, '分型')
@@ -335,7 +323,6 @@ def sec_master(summary):
 
 def main():
     effects = pd.read_csv(OUT / '效应倍率表.csv')
-    event_br = pd.read_csv(OUT / '赛事分项倍率.csv')
     ratio = pd.read_csv(OUT / '运力比_日度明细.csv')
     ratio_sum = pd.read_csv(OUT / '运力比_分城摘要.csv')
     type_pol = pd.read_csv(OUT / '分型政策表.csv')
@@ -348,7 +335,7 @@ def main():
     sections = {
         '总览': sec_overview(effects, metrics, bands),
         '运力配置 A+B': sec_capacity(effects, ratio_sum, ratio),
-        '节假日与赛事 A': sec_holiday_event(effects, event_br),
+        '节假日与赛事 A': sec_holiday_event(effects, build_event_breakdown_table()),
         '极端天气 C': sec_weather(effects),
         '分型与政策 D+E': sec_policy(type_pol, roster, bullets),
         '措施总表': sec_master(summary),

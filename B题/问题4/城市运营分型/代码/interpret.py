@@ -29,7 +29,7 @@ def suggest_names(
     cols: list[str],
     raw_cities: pd.DataFrame | None = None,
 ) -> dict[int, str]:
-    """四类定名（按中心排序，互斥）：成熟高效 / 快速成长 / 低强度运营 / 中等规模平稳。"""
+    """依据聚类中心的强度、规模、增长与人口密度命名。"""
     del raw_cities  # 保留签名兼容
     c = raw_centers.set_index('cluster')
     # 成熟高效：强度×年限×里程综合最高
@@ -48,6 +48,10 @@ def suggest_names(
     rho = c.loc[remain, 'rho'] if 'rho' in c.columns else pd.Series(0, index=remain)
     low_id = int(rho.idxmin())
     remain = [i for i in remain if i != low_id]
+    dense_id = None
+    if len(remain) > 1:
+        dense_id = int(c.loc[remain, 'density'].idxmax())
+        remain.remove(dense_id)
     mid_id = int(remain[0]) if remain else -1
     out = {
         mature_id: '成熟高效型',
@@ -55,7 +59,9 @@ def suggest_names(
         low_id: '低强度运营型',
     }
     if mid_id >= 0:
-        out[mid_id] = '中等规模平稳型'
+        out[mid_id] = '较大线网型'
+    if dense_id is not None:
+        out[dense_id] = '高人口密度型'
     return out
 
 
@@ -100,7 +106,7 @@ def mechanism_notes(raw_centers: pd.DataFrame, names: dict[int, str], cols: list
             lines.append('- 机理：供给（里程）相对超前，客运强度偏低 → 需求培育与接驳短板更突出。')
             lines.append('- 建议：控新线节奏、加密接驳与沿线开发；考核侧重强度爬坡而非纯里程。')
         elif pd.notna(mile) and pd.notna(den) and mile < med_m and den >= med_d:
-            lines.append('- 机理：小线网、人口/里程比偏高 → 单线或短网阶段，单位供给承载压力大但绝对客流有限。')
+            lines.append('- 机理：线网里程较短，全域人口密度相对较高。应结合站点覆盖人口和走廊客流判断扩容需求。')
             lines.append('- 建议：做精既有线服务与接驳；新线审慎、优先补走廊；培育通勤粘性。')
         elif pd.notna(g) and g >= med_g:
             lines.append('- 机理：近窗强度上行 → 供需匹配改善或网络效应显现。')
@@ -127,7 +133,7 @@ def write_analysis(
         '# 问题四分析要点',
         '',
         '## 口径',
-        f'- 入模特征：{", ".join(kept_cols)}（Z-score；来自问题三截面+升降期）。',
+        f'- 入模特征：{", ".join(kept_cols)}（Z-score；density 为全域人口密度，人/平方公里；来自问题三截面+升降期）。',
         f'- 定 K：K={k_record["k"]}；{k_record["rule"]}。',
         f'- 主模型：K-means++；对照 Ward ARI={method_ari:.3f}；扰动平均一致率={perturb_mean_agree:.3f}。',
         '',
@@ -150,4 +156,5 @@ def write_analysis(
             lines.append(f'- 类型 {int(cid)}：{bits}')
     lines += ['', '## 聚类中心与供需机理', '']
     lines.extend(mechanism_notes(raw_centers, names, kept_cols))
+    lines.extend(['', '## 数据来源', '', '客运强度取附件 2，人口取附件 4。行政面积中 4 城采用政府发布值，50 城采用 DataV.GeoAtlas 边界估算。[人口密度定义与逐城面积出处](../../../问题3/月客运强度预测/资料/人口密度数据来源.md)'])
     path.write_text('\n'.join(lines), encoding='utf-8')

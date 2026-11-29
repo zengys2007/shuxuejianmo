@@ -1,9 +1,9 @@
 {
-  "k": 4,
-  "rule": "指标冲突(sil=2,ch=2,db=4)，在 {3,4,5} 内取 Silhouette 最优",
+  "k": 5,
+  "rule": "指标冲突(sil=2,ch=2,db=8)，在 {3,4,5} 内取 Silhouette 最优",
   "best_silhouette_k": 2,
   "best_ch_k": 2,
-  "best_db_k": 4,
+  "best_db_k": 8,
   "elbow_sse_k": 4,
   "conflict": true
 }

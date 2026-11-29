@@ -10,7 +10,7 @@ OUT = Q5 / '结果'
 
 Q1_FACTORS = ROOT / '问题1' / '第3问_影响因素量化' / '结果'
 Q1_DAILY = ROOT / '问题1' / '第1问_数据质量诊断与清洗' / '结果' / '日度客流及质量标记.csv'
-Q1_EVENT_BREAKDOWN = Q1_FACTORS / '赛事分项条件关联.csv'
+Q1_EVENT_BREAKDOWN = Q1_FACTORS / '赛事分项基准复核.csv'
 Q1_EFFECTS = Q1_FACTORS / '日度条件关联.csv'
 
 Q2_OUT = ROOT / '问题2' / '日客流预测' / '结果'
